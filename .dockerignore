@@ -1,0 +1,5 @@
+# Solo entra en la imagen lo que se nombra aquí
+*
+!requirements.txt
+!app/
+**/__pycache__/

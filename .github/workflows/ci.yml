@@ -1,0 +1,93 @@
+name: CI
+
+# Se ejecuta con cada push, en cualquier rama
+on:
+  push:
+  workflow_dispatch:
+
+# Por defecto, los trabajos solo pueden leer el repositorio
+permissions:
+  contents: read
+
+env:
+  IMAGEN: ghcr.io/trolledev/agentes-de-ia
+
+jobs:
+  pruebas:
+    name: Pruebas de Python
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Las acciones van fijadas por su commit: una etiqueta como v7 se puede cambiar, un commit no
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Revisar el estilo
+        run: ruff check . && ruff format --check .
+      - name: Ejecutar las pruebas
+        run: pytest -v
+
+  terraform:
+    name: Comprobar Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+      - run: terraform fmt -check -recursive
+      # Sin credenciales de AWS: aquí solo se comprueba el código, no se crea nada
+      - run: terraform init -input=false -lockfile=readonly
+      - run: terraform validate
+      - run: terraform test
+
+  imagen:
+    name: Imagen de Docker
+    needs: pruebas
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # para publicar en GHCR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Crear la imagen
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --tag "$IMAGEN:$GITHUB_SHA" .
+
+      - name: Arrancarla y comprobar que responde
+        run: |
+          docker run --detach --name api --publish 127.0.0.1:8000:8000 "$IMAGEN:$GITHUB_SHA"
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
+            http://127.0.0.1:8000/salud || { docker logs api; exit 1; }
+
+      - name: Buscar vulnerabilidades con Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.2
+          image-ref: ${{ env.IMAGEN }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true # solo falla por lo que ya tiene arreglo
+          exit-code: "1"
+
+      # Solo desde main: las demás ramas prueban la imagen, pero no la publican
+      - name: Publicar en GHCR
+        if: github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGEN:$GITHUB_SHA" "$IMAGEN:latest"
+          docker push "$IMAGEN:$GITHUB_SHA"
+          docker push "$IMAGEN:latest"
