@@ -7,7 +7,8 @@ WORKDIR /srv
 
 # Primero las dependencias: si solo cambia tu código, Docker reutiliza esta capa
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Después se quita pip: la API no lo usa y Trivy avisa de un fallo en una librería que lleva dentro
+RUN pip install --no-cache-dir -r requirements.txt && pip uninstall --yes pip
 
 COPY app ./app
 
