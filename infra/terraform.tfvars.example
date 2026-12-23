@@ -1,3 +1,0 @@
-# Copia este fichero como terraform.tfvars y pon el ID de tu disco.
-# terraform.tfvars no se sube a GitHub.
-volumen_id = "vol-0123456789abcdef0"
