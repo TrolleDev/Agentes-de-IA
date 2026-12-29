@@ -1,0 +1,119 @@
+name: agentes
+
+x-app: &app
+  image: ghcr.io/trolledev/agentes-de-ia:latest
+  build: .
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 320m
+  pids_limit: 100
+  logging: &registros
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-entorno: &entorno
+  BASE_DATOS_URL: postgresql+psycopg://agentes:${POSTGRES_PASSWORD:?Falta en .env}@base-datos:5432/agentes
+  REDIS_URL: redis://cola:6379/0
+  CLAVE_API: ${CLAVE_API:?Falta en .env}
+  IA_PROVEEDOR: ${IA_PROVEEDOR:-simulada}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODELO: ${GEMINI_MODELO:-gemini-3.5-flash-lite}
+  EMPRESA_NOMBRE: ${EMPRESA_NOMBRE:-Mi empresa}
+  EMPRESA_DESCRIPCION: ${EMPRESA_DESCRIPCION:-Servicios informáticos para pequeñas y medianas empresas.}
+  PAUSA_FASES: ${PAUSA_FASES:-2}
+  DIAS_SEGUIMIENTO: ${DIAS_SEGUIMIENTO:-3}
+  MAX_SEGUIMIENTOS: ${MAX_SEGUIMIENTOS:-2}
+
+services:
+  # La API y el panel. Es lo único que se abre desde fuera, y solo por el túnel SSH.
+  api:
+    <<: *app
+    container_name: agentes-api
+    environment: *entorno
+    ports: ["127.0.0.1:8000:8000"]
+    networks: [datos, salida]
+    depends_on:
+      migraciones: { condition: service_completed_successfully }
+      cola: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/salud', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+
+  # Donde trabajan los agentes. -B incluye el reloj de las tareas periódicas: un solo trabajador.
+  trabajador:
+    <<: *app
+    container_name: agentes-trabajador
+    command: celery -A app.trabajador worker --pool threads --concurrency 4 -B --schedule /tmp/reloj --loglevel info
+    environment: *entorno
+    networks: [datos, salida]
+    depends_on:
+      migraciones: { condition: service_completed_successfully }
+      cola: { condition: service_healthy }
+
+  # Prepara las tablas y termina
+  migraciones:
+    <<: *app
+    container_name: agentes-migraciones
+    command: alembic upgrade head
+    restart: "no"
+    environment: *entorno
+    networks: [datos]
+    depends_on:
+      base-datos: { condition: service_healthy }
+
+  base-datos:
+    image: postgres:18-alpine
+    container_name: agentes-base-datos
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta en .env}
+      POSTGRES_DB: agentes
+    volumes: [datos:/var/lib/postgresql]
+    networks: [datos]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    pids_limit: 100
+    logging: *registros
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "agentes", "-h", "127.0.0.1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # Solo guarda avisos. Si se pierden, la base de datos los repite: por eso no necesita disco.
+  cola:
+    image: redis:8-alpine
+    container_name: agentes-cola
+    restart: unless-stopped
+    command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy noeviction
+    user: "999:1000"
+    read_only: true
+    tmpfs: [/data]
+    networks: [datos]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    pids_limit: 50
+    logging: *registros
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+networks:
+  # Sin internet: la base de datos y la cola solo hablan con la API y el trabajador
+  datos:
+    internal: true
+  salida:
+
+volumes:
+  datos:

@@ -1,5 +1,8 @@
 # Solo entra en la imagen lo que se nombra aquí
 *
 !requirements.txt
+!alembic.ini
+!migraciones/
+!evaluacion/
 !app/
 **/__pycache__/

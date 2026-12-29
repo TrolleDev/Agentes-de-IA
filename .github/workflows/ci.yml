@@ -17,6 +17,17 @@ jobs:
     name: Pruebas de Python
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Las pruebas usan un PostgreSQL de verdad, igual que en el servidor
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: solo-para-pruebas
+          POSTGRES_DB: agentes_pruebas
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s --health-retries 10
+    env:
+      BASE_DATOS_URL: postgresql+psycopg://postgres:solo-para-pruebas@127.0.0.1:5432/agentes_pruebas
     steps:
       # Las acciones van fijadas por su commit: una etiqueta como v7 se puede cambiar, un commit no
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,13 +57,25 @@ jobs:
         run: |
           docker build \
             --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --tag "$IMAGEN:$GITHUB_SHA" .
+            --tag "$IMAGEN:$GITHUB_SHA" --tag "$IMAGEN:latest" .
 
-      - name: Arrancarla y comprobar que responde
+      - name: Arrancarlo todo y comprobar que los agentes atienden un lead
         run: |
-          docker run --detach --name api --publish 127.0.0.1:8000:8000 "$IMAGEN:$GITHUB_SHA"
-          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
-            http://127.0.0.1:8000/salud || { docker logs api; exit 1; }
+          CLAVE_API=$(openssl rand -hex 32)
+          export CLAVE_API POSTGRES_PASSWORD=solo-para-pruebas PAUSA_FASES=0
+          docker compose up --detach --no-build
+          trap 'docker compose logs; docker compose down --volumes' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
+            http://127.0.0.1:8000/salud/completa
+          curl --fail --silent --show-error --request POST --header "X-API-Key: $CLAVE_API" \
+            http://127.0.0.1:8000/api/leads/ejemplo
+          for _ in $(seq 40); do
+            curl --fail --silent --header "X-API-Key: $CLAVE_API" http://127.0.0.1:8000/api/leads/1 \
+              | grep --quiet '"estado":"sincronizado"' && exit 0
+            sleep 1
+          done
+          echo "El lead no ha llegado al CRM en 40 segundos"
+          exit 1
 
       - name: Buscar vulnerabilidades con Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -70,6 +93,5 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker tag "$IMAGEN:$GITHUB_SHA" "$IMAGEN:latest"
           docker push "$IMAGEN:$GITHUB_SHA"
           docker push "$IMAGEN:latest"

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oficina de agentes</title>
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main id="entrada" class="entrada" hidden>
+    <form id="form-clave">
+      <h1>Oficina de agentes</h1>
+      <label for="clave">Clave de acceso</label>
+      <input id="clave" type="password" autocomplete="current-password" required aria-describedby="ayuda-clave">
+      <p id="ayuda-clave">Es el valor de <code>CLAVE_API</code> en el fichero <code>.env</code> del servidor.</p>
+      <p id="error-clave" class="error" role="alert"></p>
+      <button class="principal">Entrar</button>
+    </form>
+  </main>
+
+  <div id="panel" hidden>
+    <header>
+      <h1 id="empresa"></h1>
+      <p id="estado-ia"></p>
+      <div class="acciones">
+        <button id="ejemplo" class="principal">Crear lead de prueba</button>
+        <button id="luz"></button>
+        <button id="salir">Salir</button>
+      </div>
+    </header>
+
+    <main class="planta">
+      <section class="oficina" aria-label="La oficina">
+        <div class="marco" tabindex="0" role="region" aria-label="Plano de la oficina">
+          <div id="escena">
+            <canvas id="lienzo" role="img" aria-label="Oficina con los agentes trabajando"></canvas>
+            <div id="rotulos" aria-hidden="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tareas" aria-labelledby="titulo-tareas">
+        <h2 id="titulo-tareas">Tareas</h2>
+        <ul id="tareas"></ul>
+        <p id="sin-tareas" class="vacio" hidden>Todavía no hay tareas. Crea un lead de prueba y verás a los agentes ponerse en marcha.</p>
+      </section>
+
+      <section class="revision" aria-labelledby="titulo-revision">
+        <h2 id="titulo-revision">Esperan tu revisión</h2>
+        <ul id="pendientes"></ul>
+        <p id="sin-pendientes" class="vacio" hidden>No hay borradores pendientes. Cuando un agente escriba un correo, aparecerá aquí.</p>
+      </section>
+
+      <dl class="cuentas">
+        <div><dt>Leads recibidos</dt><dd id="total-leads"></dd></div>
+        <div><dt>Calientes</dt><dd id="total-calientes"></dd></div>
+        <div><dt>Tareas en cola</dt><dd id="total-cola"></dd></div>
+        <div><dt>Con fallo</dt><dd id="total-fallos"></dd></div>
+      </dl>
+    </main>
+  </div>
+
+  <dialog id="ficha" aria-labelledby="ficha-nombre"></dialog>
+  <p id="aviso" role="status"></p>
+</body>
+</html>
