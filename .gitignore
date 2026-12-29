@@ -1,16 +1,9 @@
 # Secretos: nunca se suben
 .env
 *.pem
-*.tfvars
 
 # Python
 __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
-
-# Terraform: el estado guarda datos de tu cuenta de AWS
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfplan
