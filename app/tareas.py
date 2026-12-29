@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.agentes import AGENTES
@@ -32,6 +33,9 @@ log = logging.getLogger(__name__)
 
 MAX_INTENTOS = 3
 SIN_NOTICIAS = timedelta(minutes=5)
+# Lo que da SQLAlchemy cuando la base de datos se corta, por ejemplo durante la copia diaria
+CORTE = (OperationalError, InterfaceError)
+ESPERAS_CORTE = (1, 2, 4, 8, 15, 30)
 
 
 def ahora() -> datetime:
@@ -89,6 +93,9 @@ def ejecutar(tarea_id: int) -> list[int]:
         _reintentar_o_fallar(tarea, str(e))
     except ErrorDefinitivo as e:
         _fallar(tarea, str(e))
+    except CORTE:
+        log.warning("La base de datos se ha cortado durante la tarea %s", tarea.id)
+        _reintentar_o_fallar(tarea, "La base de datos se ha cortado un momento.")
     except Exception:
         # El detalle va al registro, no al panel: podría llevar datos internos.
         log.exception("Fallo inesperado en la tarea %s", tarea.id)
@@ -132,9 +139,25 @@ def _cerrar(sesion: Session, tarea: Tarea, **valores) -> bool:
     return sesion.execute(orden).rowcount == 1
 
 
+def _apuntar(tarea: Tarea, **valores) -> None:
+    """Apunta cómo ha acabado un intento fallido. Si la base está cortada, espera a que vuelva.
+
+    Si no vuelve en un minuto se deja: `repasar` rescatará la tarea más tarde.
+    """
+    for espera in (*ESPERAS_CORTE, None):
+        try:
+            with abrir_sesion() as sesion, sesion.begin():
+                _cerrar(sesion, tarea, **valores)
+            return
+        except CORTE:
+            if espera is None:
+                log.warning("La tarea %s queda pendiente de rescate", tarea.id)
+                return
+            time.sleep(espera)
+
+
 def _fallar(tarea: Tarea, error: str) -> None:
-    with abrir_sesion() as sesion, sesion.begin():
-        _cerrar(sesion, tarea, estado=EstadoTarea.FALLIDA, error=error, fin=func.now())
+    _apuntar(tarea, estado=EstadoTarea.FALLIDA, error=error, fin=func.now())
 
 
 def _reintentar_o_fallar(tarea: Tarea, error: str) -> None:
@@ -143,15 +166,13 @@ def _reintentar_o_fallar(tarea: Tarea, error: str) -> None:
         return
     # 30 segundos tras el primer fallo y 2 minutos tras el segundo
     espera = timedelta(seconds=30 * 4 ** (tarea.intentos - 1))
-    with abrir_sesion() as sesion, sesion.begin():
-        _cerrar(
-            sesion,
-            tarea,
-            estado=EstadoTarea.EN_COLA,
-            fase="",
-            error=error,
-            disponible=ahora() + espera,
-        )
+    _apuntar(
+        tarea,
+        estado=EstadoTarea.EN_COLA,
+        fase="",
+        error=error,
+        disponible=ahora() + espera,
+    )
 
 
 def repasar() -> list[int]:

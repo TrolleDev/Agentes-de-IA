@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import pytest
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import OperationalError
 
 from app import tareas
 from app.agentes import AGENTES
@@ -118,3 +119,43 @@ def test_un_trabajador_lento_no_pisa_a_quien_heredo_su_tarea(lead, sesion, monke
     assert tareas.ejecutar(1) == []
     assert tarea_actual(sesion).estado == EstadoTarea.EN_CURSO
     assert sesion.get(Lead, lead).puntuacion is None
+
+
+def corte():
+    return OperationalError("UPDATE tareas", {}, Exception("the connection is closed"))
+
+
+def test_un_corte_de_la_base_de_datos_se_reintenta(lead, sesion, monkeypatch):
+    """Lo que pasa cuando la copia diaria para la base con una tarea a medias."""
+    monkeypatch.setattr(tareas, "ESPERAS_CORTE", (0, 0))
+    abrir = tareas.abrir_sesion
+    # Falla al cambiar de fase y también la primera vez que intenta apuntarlo.
+    fallos = iter([False, True, True])
+
+    def abrir_con_cortes():
+        if next(fallos, False):
+            raise corte()
+        return abrir()
+
+    monkeypatch.setattr(tareas, "abrir_sesion", abrir_con_cortes)
+    tareas.ejecutar(1)
+
+    tarea = tarea_actual(sesion)
+    assert (tarea.estado, tarea.intentos) == (EstadoTarea.EN_COLA, 1)
+    assert "base de datos" in tarea.error
+
+
+def test_si_la_base_no_vuelve_la_tarea_espera_al_rescate(lead, sesion, monkeypatch):
+    monkeypatch.setattr(tareas, "ESPERAS_CORTE", (0, 0))
+    abrir = tareas.abrir_sesion
+    primera = iter([True])
+
+    def abrir_solo_al_principio():
+        if next(primera, False):
+            return abrir()
+        raise corte()
+
+    monkeypatch.setattr(tareas, "abrir_sesion", abrir_solo_al_principio)
+    assert tareas.ejecutar(1) == []
+
+    assert tarea_actual(sesion).estado == EstadoTarea.EN_CURSO
