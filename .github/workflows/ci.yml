@@ -46,7 +46,7 @@ jobs:
     name: Imagen de Docker
     needs: pruebas
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write # para publicar en GHCR
@@ -62,20 +62,26 @@ jobs:
       - name: Arrancarlo todo y comprobar que los agentes atienden un lead
         run: |
           CLAVE_API=$(openssl rand -hex 32)
-          export CLAVE_API POSTGRES_PASSWORD=solo-para-pruebas PAUSA_FASES=0
+          printf 'CLAVE_API=%s\nPOSTGRES_PASSWORD=solo-para-pruebas\nPAUSA_FASES=0\n' "$CLAVE_API" > .env
           docker compose up --detach --no-build
           trap 'docker compose logs; docker compose down --volumes' EXIT
           curl --fail --silent --show-error --retry 20 --retry-delay 1 --retry-all-errors \
             http://127.0.0.1:8000/salud/completa
           curl --fail --silent --show-error --request POST --header "X-API-Key: $CLAVE_API" \
             http://127.0.0.1:8000/api/leads/ejemplo
-          for _ in $(seq 40); do
-            curl --fail --silent --header "X-API-Key: $CLAVE_API" http://127.0.0.1:8000/api/leads/1 \
-              | grep --quiet '"estado":"sincronizado"' && exit 0
-            sleep 1
-          done
-          echo "El lead no ha llegado al CRM en 40 segundos"
-          exit 1
+          esperar() {
+            for _ in $(seq 60); do
+              curl --fail --silent --header "X-API-Key: $CLAVE_API" http://127.0.0.1:8000/api/leads/1 \
+                | grep --quiet "$1" && return
+              sleep 1
+            done
+            echo "El lead no ha llegado a: $1"
+            return 1
+          }
+          esperar '"estado":"sincronizado"'
+          # Ahora con Odoo de verdad: el lead de antes tiene que aparecer en él
+          ./odoo/preparar.sh
+          esperar '"crm_id":"ODOO-'
 
       - name: Buscar vulnerabilidades con Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

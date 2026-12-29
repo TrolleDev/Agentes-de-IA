@@ -1,18 +1,10 @@
-"""El CRM es la agenda de clientes de la empresa. Aquí, uno simulado con la misma interfaz."""
-
-from typing import Protocol
+"""Un CRM de mentira, para probar sin Odoo. Guarda los contactos en una tabla propia."""
 
 from sqlalchemy.dialects.postgresql import insert
 
 from app.db import abrir_sesion
 from app.ia.base import DatosLead
 from app.modelos import ContactoCRM
-
-
-class CRM(Protocol):
-    def guardar_contacto(self, lead: DatosLead) -> str:
-        """Crea el contacto o lo actualiza si ya existe, y devuelve su identificador."""
-        ...
 
 
 class CRMSimulado:
@@ -31,6 +23,8 @@ class CRMSimulado:
         with abrir_sesion() as sesion, sesion.begin():
             return f"CRM-{sesion.scalar(orden):04d}"
 
+    def sigue_abierto(self, crm_id: str) -> bool:
+        return True
 
-def crm() -> CRM:
-    return CRMSimulado()
+    def enlace(self, crm_id: str) -> str | None:
+        return None

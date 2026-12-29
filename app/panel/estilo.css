@@ -39,6 +39,7 @@ h1, h2, h3 { font-family: "Jersey 10", "Atkinson", sans-serif; font-weight: 400;
 h1 { font-size: 2.5rem; }
 h2 { font-size: 1.9rem; }
 h3 { font-size: 1.5rem; }
+a { color: var(--pino); font-weight: 700; }
 code { font-family: inherit; font-weight: 700; }
 
 button { font: inherit; color: var(--tinta); background: var(--papel); border: 2px solid var(--tinta); padding: .4rem .8rem; cursor: pointer; }

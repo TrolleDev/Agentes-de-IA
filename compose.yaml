@@ -21,6 +21,9 @@ x-entorno: &entorno
   IA_PROVEEDOR: ${IA_PROVEEDOR:-simulada}
   GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   GEMINI_MODELO: ${GEMINI_MODELO:-gemini-3.5-flash-lite}
+  GEMINI_MODELO_RESERVA: ${GEMINI_MODELO_RESERVA:-gemini-3.1-flash-lite}
+  CRM_PROVEEDOR: ${CRM_PROVEEDOR:-simulado}
+  ODOO_API_KEY: ${ODOO_API_KEY:-}
   EMPRESA_NOMBRE: ${EMPRESA_NOMBRE:-Mi empresa}
   EMPRESA_DESCRIPCION: ${EMPRESA_DESCRIPCION:-Servicios informáticos para pequeñas y medianas empresas.}
   PAUSA_FASES: ${PAUSA_FASES:-2}
@@ -109,6 +112,35 @@ services:
       timeout: 3s
       retries: 5
 
+  # El CRM. Solo arranca con COMPOSE_PROFILES=odoo; lo prepara odoo/preparar.sh
+  odoo:
+    image: odoo:20
+    container_name: agentes-odoo
+    profiles: [odoo]
+    restart: unless-stopped
+    command: odoo -d odoo --db-filter=^odoo$$ --no-database-list --max-cron-threads=1
+    environment:
+      HOST: base-datos
+      USER: odoo
+      PASSWORD: ${ODOO_BD_PASSWORD:-}
+    ports: ["127.0.0.1:8069:8069"]
+    volumes: [odoo:/var/lib/odoo]
+    networks: [datos, salida]
+    depends_on:
+      base-datos: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 900m
+    pids_limit: 200
+    logging: *registros
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:8069/web/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+
 networks:
   # Sin internet: la base de datos y la cola solo hablan con la API y el trabajador
   datos:
@@ -117,3 +149,4 @@ networks:
 
 volumes:
   datos:
+  odoo:

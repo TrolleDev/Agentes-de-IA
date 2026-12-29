@@ -29,6 +29,7 @@ class DatosLead:
     puntuacion: int | None = None
     resumen: str = ""
     motivo: str = ""
+    crm_id: str | None = None
     # Correos ya enviados, del más antiguo al más reciente
     enviados: tuple[str, ...] = ()
 

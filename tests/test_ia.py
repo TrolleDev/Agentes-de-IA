@@ -54,6 +54,21 @@ def test_errores_de_gemini(estado, error):
         gemini_que_responde("", estado=estado).cualificar(LEAD)
 
 
+def test_si_el_modelo_esta_saturado_responde_el_de_reserva():
+    visto = []
+
+    def responder(peticion):
+        visto.append(peticion.url.path)
+        if ajustes().gemini_modelo in peticion.url.path:
+            return httpx.Response(503)
+        texto = json.dumps({"puntuacion": 50, "resumen": "Pregunta", "motivo": "Sin prisa"})
+        contenido = {"candidates": [{"content": {"parts": [{"text": texto}]}}]}
+        return httpx.Response(200, json=contenido)
+
+    assert IAGemini(httpx.MockTransport(responder)).cualificar(LEAD).puntuacion == 50
+    assert ajustes().gemini_modelo_reserva in visto[1]
+
+
 def test_sin_conexion_se_reintenta():
     def cortar(peticion):
         raise httpx.ConnectError("sin red")

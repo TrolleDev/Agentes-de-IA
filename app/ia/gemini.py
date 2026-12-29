@@ -27,7 +27,7 @@ CUALIFICAR = """Valora el interés comercial de este lead para la empresa, de 0 
 - De 0 a 39: no encaja, vende algo, busca empleo o es publicidad."""
 
 REDACTAR = """Escribe un correo de respuesta a este lead. Entre 60 y 120 palabras, cercano y
-profesional. Demuestra que has entendido lo que pide y termina con una pregunta concreta para
+profesional, separado en párrafos cortos. Demuestra que has entendido lo que pide y termina con una pregunta concreta para
 avanzar. No inventes precios, plazos, clientes ni servicios. No incluyas enlaces, direcciones
 de correo ni teléfonos. Firma como {empresa}."""
 
@@ -80,8 +80,21 @@ class IAGemini:
             },
         }
         try:
+            respuesta = self._enviar(ajustes().gemini_modelo, cuerpo)
+        except ErrorTemporal:
+            respuesta = self._enviar(ajustes().gemini_modelo_reserva, cuerpo)
+
+        try:
+            partes = respuesta.json()["candidates"][0]["content"]["parts"]
+            texto = "".join(p.get("text", "") for p in partes if not p.get("thought"))
+            return formato.model_validate_json(texto)
+        except (KeyError, IndexError, ValueError, ValidationError) as e:
+            raise RespuestaIAInvalida("Gemini ha devuelto una respuesta que no se entiende.") from e
+
+    def _enviar(self, modelo: str, cuerpo: dict[str, Any]) -> httpx.Response:
+        try:
             respuesta = self._cliente.post(
-                URL.format(modelo=ajustes().gemini_modelo),
+                URL.format(modelo=modelo),
                 headers={"x-goog-api-key": ajustes().gemini_api_key.get_secret_value()},
                 json=cuerpo,
             )
@@ -97,10 +110,4 @@ class IAGemini:
                 f"Gemini ha rechazado la petición (error {respuesta.status_code}). "
                 "Revisa GEMINI_API_KEY y GEMINI_MODELO."
             )
-
-        try:
-            partes = respuesta.json()["candidates"][0]["content"]["parts"]
-            texto = "".join(p.get("text", "") for p in partes if not p.get("thought"))
-            return formato.model_validate_json(texto)
-        except (KeyError, IndexError, ValueError, ValidationError) as e:
-            raise RespuestaIAInvalida("Gemini ha devuelto una respuesta que no se entiende.") from e
+        return respuesta

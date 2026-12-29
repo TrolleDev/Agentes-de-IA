@@ -194,7 +194,8 @@ function contenidoFicha(l) {
       crear("h3", "", "Valoración"),
       crear("p", "", nota),
       crear("p", "texto", l.motivo),
-      crear("p", "datos", `${ESTADO_LEAD[l.estado]}${l.crm_id ? `, ficha ${l.crm_id}` : ""}`)));
+      crear("p", "datos", `${ESTADO_LEAD[l.estado]}${l.crm_id ? `, ficha ${l.crm_id}` : ""}`),
+      enlaceCrm(l)));
   }
 
   if (l.mensajes.length) {
@@ -226,6 +227,15 @@ function contenidoFicha(l) {
     caja.append(botones);
   }
   return caja;
+}
+
+function enlaceCrm(l) {
+  if (!l.crm_enlace) return null;
+  const a = crear("a", "", "Abrir en Odoo");
+  a.href = l.crm_enlace;
+  a.target = "_blank";
+  a.rel = "noreferrer";
+  return crear("p", "", a);
 }
 
 function correo(l, m) {

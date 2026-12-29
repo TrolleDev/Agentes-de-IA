@@ -84,6 +84,7 @@ class LeadDetalle(LeadResumen):
     resumen: str
     motivo: str
     crm_id: str | None
+    crm_enlace: str | None
     tareas: list[TareaSalida]
     mensajes: list[MensajeSalida]
 

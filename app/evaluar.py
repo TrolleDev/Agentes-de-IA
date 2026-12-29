@@ -4,11 +4,23 @@ Se ejecuta a mano (python -m app.evaluar), porque con Gemini gasta peticiones.
 """
 
 import json
+import time
 from pathlib import Path
 
 from app.agentes.analista import categoria_de
+from app.errores import ErrorTemporal
 from app.ia import ia
-from app.ia.base import DatosLead
+from app.ia.base import Cualificacion, DatosLead
+
+
+def _cualificar(lead: DatosLead) -> Cualificacion:
+    for espera in (5, 15):
+        try:
+            return ia().cualificar(lead)
+        except ErrorTemporal as e:
+            print(f"     {e} Lo repito en {espera} segundos.")
+            time.sleep(espera)
+    return ia().cualificar(lead)
 
 
 def evaluar() -> tuple[int, int]:
@@ -16,7 +28,7 @@ def evaluar() -> tuple[int, int]:
     aciertos = 0
     for n, caso in enumerate(casos, 1):
         lead = DatosLead(n, "Persona de prueba", "prueba@correo.example", "", caso["mensaje"])
-        resultado = ia().cualificar(lead)
+        resultado = _cualificar(lead)
         categoria = categoria_de(resultado.puntuacion)
         bien = categoria in caso["espera"]
         aciertos += bien

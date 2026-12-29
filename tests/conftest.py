@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("CLAVE_API", "clave-de-pruebas-clave-de-pruebas-1")
 os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:1/0")
 os.environ["IA_PROVEEDOR"] = "simulada"
+os.environ["CRM_PROVEEDOR"] = "simulado"
 os.environ["PAUSA_FASES"] = "0"
 
 import pytest

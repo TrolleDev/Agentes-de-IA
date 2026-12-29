@@ -5,6 +5,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.crm import crm
 from app.db import sesion_http
 from app.ejemplos import lead_de_ejemplo
 from app.esquemas import LeadDetalle, LeadNuevo, LeadResumen, MensajeSalida, TareaSalida
@@ -74,6 +75,7 @@ def ver_lead(lead_id: int, sesion: Sesion) -> LeadDetalle:
         resumen=lead.resumen,
         motivo=lead.motivo,
         crm_id=lead.crm_id,
+        crm_enlace=crm().enlace(lead.crm_id) if lead.crm_id else None,
         tareas=[tarea_salida(t) for t in lead.tareas],
         mensajes=[MensajeSalida.model_validate(m) for m in lead.mensajes],
     )

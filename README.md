@@ -10,7 +10,7 @@ Una oficina de agentes de IA que atiende a los posibles clientes (leads) de una 
 |---|---|---|
 | Vera, analista | Pone nota al lead de 0 a 100 y explica por qué | Leyendo, Analizando, Puntuando |
 | Bruno, redactor | Escribe el borrador de la respuesta | Preparando, Escribiendo, Revisando |
-| Carmen, archivera | Lo apunta en el CRM (de momento, uno simulado) | Buscando ficha, Guardando |
+| Carmen, archivera | Lo apunta en el CRM: Odoo o uno simulado | Buscando ficha, Guardando |
 | Nico, seguimiento | Vuelve a escribir a quien no contesta | Repasando, Escribiendo, Revisando |
 
 **Ningún agente envía correos.** Dejan borradores, y una persona los revisa, los envía y lo marca en el panel.
@@ -25,6 +25,7 @@ flowchart LR
   R --> T["Trabajador (Celery)"]
   T --> BD
   T --> IA["IA: Gemini o simulada"]
+  T --> CRM["CRM: Odoo o simulado"]
 ```
 
 - **La base de datos manda y la cola solo avisa.** Si Redis pierde un aviso, se repite. Si llega dos veces, la tarea se hace una sola vez.
@@ -52,6 +53,22 @@ Para comprobar si la IA valora bien, con ocho casos de respuesta conocida:
 ```bash
 docker compose exec trabajador python -m app.evaluar
 ```
+
+## Conectar Odoo
+
+Odoo Community es gratuito y corre en el mismo servidor, con su propia base de datos y su propio usuario en PostgreSQL. Necesita unos 6 GB libres de disco para instalarse.
+
+```bash
+./odoo/preparar.sh
+```
+
+El script crea la base de datos, instala el CRM, da de alta un usuario para los agentes que solo tiene permisos de ventas, conecta los agentes y pasa a Odoo los leads anteriores. Se puede repetir sin perder datos. También desinstala dos módulos que consultan en internet los datos de cada lead.
+
+Odoo queda en `http://127.0.0.1:8069`, con el usuario `admin` y la clave `ODOO_ADMIN_PASSWORD` del `.env`. Con el túnel, añade `-L 8069:127.0.0.1:8069`.
+
+![Leads de los agentes en Odoo](docs/odoo.png)
+
+Si en Odoo marcas un lead como ganado o perdido, Nico deja de escribirle.
 
 ## Enviar un lead desde una web
 

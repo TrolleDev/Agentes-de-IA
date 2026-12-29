@@ -113,6 +113,7 @@ def _datos_lead(sesion: Session, lead: Lead) -> DatosLead:
         puntuacion=lead.puntuacion,
         resumen=lead.resumen,
         motivo=lead.motivo,
+        crm_id=lead.crm_id,
         enviados=tuple(m.cuerpo for m in lead.mensajes if m.enviado),
     )
 

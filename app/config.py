@@ -16,6 +16,17 @@ class Ajustes(BaseSettings):
     ia_proveedor: Literal["simulada", "gemini"] = "simulada"
     gemini_api_key: SecretStr = SecretStr("")
     gemini_modelo: str = "gemini-3.5-flash-lite"
+    # Se usa cuando el principal está saturado, algo habitual en el plan gratuito
+    gemini_modelo_reserva: str = "gemini-3.1-flash-lite"
+
+    crm_proveedor: Literal["simulado", "odoo"] = "simulado"
+    odoo_url: str = "http://odoo:8069"
+    odoo_bd: str = "odoo"
+    odoo_api_key: SecretStr = SecretStr("")
+    # Usuario de Odoo al que se le asignan los leads
+    odoo_comercial: str = "admin"
+    # La dirección de Odoo vista desde tu navegador, para los enlaces del panel
+    odoo_url_publica: str = "http://127.0.0.1:8069"
 
     empresa_nombre: str = "Mi empresa"
     empresa_descripcion: str = "Servicios informáticos para pequeñas y medianas empresas."
@@ -26,9 +37,11 @@ class Ajustes(BaseSettings):
     max_seguimientos: int = Field(default=2, ge=0)
 
     @model_validator(mode="after")
-    def gemini_necesita_clave(self):
+    def comprobar_claves(self):
         if self.ia_proveedor == "gemini" and not self.gemini_api_key.get_secret_value():
             raise ValueError("IA_PROVEEDOR=gemini necesita GEMINI_API_KEY")
+        if self.crm_proveedor == "odoo" and not self.odoo_api_key.get_secret_value():
+            raise ValueError("CRM_PROVEEDOR=odoo necesita ODOO_API_KEY")
         return self
 
 
